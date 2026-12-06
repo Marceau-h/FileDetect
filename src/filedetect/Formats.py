@@ -2,37 +2,59 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from enum import Enum
+from typing import Any
+
 
 class Formats(Enum):
-    video = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpeg", ".mpg", ".3gp", ".3g2", ".vob", ".ts", ".m2ts", ".rmvb", ".mxf", ".drc", ".amv", ".f4v", ".svi", ".m1v", ".m2v"}
-    image = {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp", ".svg", ".heif", ".raw"}
-    audio = {".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a", ".opus", ".alac", ".aiff"}
-    plain_text = {".txt"}
-    csv = {".csv"}
-    json = {".json"}
-    html = {".html", ".htm"}
-    xml = {".xml"}
-    excel = {".xls", ".xlsx", ".odf", ".ods"}
-    pdf = {".pdf"}
-    doc = {".doc", ".docx", ".odt"}
-    ppt = {".ppt", ".pptx", ".odp"}
-    archive = {".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar", ".tar.gz", ".tar.bz2", ".tar.xz"}
-    text = {".txt", ".csv", ".json", ".xml", ".html", ".htm", ".py", ".java", ".c", ".cpp", ".h", ".js", ".css", ".md", ".rst", ".tex", ".sql", ".css", ".yaml", ".yml", ".toml", ".ini", ".properties", ".log"}
+    video = frozenset((
+        ".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".mpeg",
+        ".mpg", ".3gp", ".3g2", ".vob", ".ts", ".m2ts", ".rmvb", ".mxf", ".drc",
+        ".amv", ".f4v", ".svi", ".m1v", ".m2v",
+    ))
+    image = frozenset((
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp", ".svg",
+        ".heif", ".raw",
+    ))
+    audio = frozenset((
+        ".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a", ".opus",
+        ".alac", ".aiff",
+    ))
+    plain_text = frozenset((".txt",))
+    csv = frozenset((".csv",))
+    json = frozenset((".json",))
+    html = frozenset((".html", ".htm"))
+    xml = frozenset((".xml",))
+    excel = frozenset((".xls", ".xlsx", ".odf", ".ods"))
+    pdf = frozenset((".pdf",))
+    doc = frozenset((".doc", ".docx", ".odt"))
+    ppt = frozenset((".ppt", ".pptx", ".odp"))
+    archive = frozenset((
+        ".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar",
+        ".tar.gz", ".tar.bz2", ".tar.xz",
+    ))
+    text = frozenset((
+        ".txt", ".csv", ".json", ".xml", ".html", ".htm", ".py", ".java",
+        ".c", ".cpp", ".h", ".js", ".css", ".md", ".rst", ".tex", ".sql",
+        ".yaml", ".yml", ".toml", ".ini", ".properties", ".log",
+    ))
 
     def __hash__(self) -> int:
         return hash(self.value)
 
-    def __eq__(self, other: "Formats") -> bool:
+    def __eq__(self, other: Any) -> bool:
         if isinstance(other, Formats):
             return self.value == other.value
         return False
 
-    def __ne__(self, other: "Formats") -> bool:
+    def __ne__(self, other: Any) -> bool:
         if isinstance(other, Formats):
             return self.value != other.value
         return True
 
-    def __contains__(self, other: str) -> bool:
-        if isinstance(other, str):
-            return other in self.value
-        return False
+    def __contains__(self, other: Any) -> bool:
+        if not isinstance(other, str):
+            return False
+        s = other.strip().lower()
+        if not s.startswith(".") or len(s) == 1:
+            return False
+        return s in self.value
