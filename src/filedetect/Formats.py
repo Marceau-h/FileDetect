@@ -12,12 +12,12 @@ class Formats(Enum):
         ".amv", ".f4v", ".svi", ".m1v", ".m2v",
     ))
     image = frozenset((
-        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp", ".svg",
-        ".heif", ".raw",
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp",
+        ".svg", ".heif", ".heic", ".avif", ".ico", ".raw", ".jp2", ".jxl", ".ppm",
     ))
     audio = frozenset((
         ".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a", ".opus",
-        ".alac", ".aiff",
+        ".alac", ".aif", ".aiff", ".mid", ".midi",
     ))
     plain_text = frozenset((".txt",))
     csv = frozenset((".csv",))
@@ -29,11 +29,11 @@ class Formats(Enum):
     doc = frozenset((".doc", ".docx", ".odt"))
     ppt = frozenset((".ppt", ".pptx", ".odp"))
     archive = frozenset((
-        ".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar",
-        ".tar.gz", ".tar.bz2", ".tar.xz",
+        ".zip", ".tar", ".tgz", ".gz", ".bz2", ".xz", ".zst", ".7z", ".rar",
+        ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst",
     ))
     text = frozenset((
-        ".txt", ".csv", ".json", ".xml", ".html", ".htm", ".py", ".java",
+        ".txt", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".py", ".java",
         ".c", ".cpp", ".h", ".js", ".css", ".md", ".rst", ".tex", ".sql",
         ".yaml", ".yml", ".toml", ".ini", ".properties", ".log",
     ))
