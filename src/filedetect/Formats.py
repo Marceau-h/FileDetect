@@ -58,3 +58,31 @@ class Formats(Enum):
         if not s.startswith(".") or len(s) == 1:
             return False
         return s in self.value
+
+    @staticmethod
+    def _coerce_other(other: Any) -> frozenset[str] | None:
+        if isinstance(other, Formats):
+            return other.value
+        if isinstance(other, (set, frozenset)):
+            out = set()
+            for item in other:
+                if not isinstance(item, str):
+                    return None
+                s = item.strip().lower()
+                if not s.startswith(".") or len(s) == 1:
+                    raise ValueError(f"Invalid suffix (must start with '.'): {item!r}")
+                out.add(s)
+            return frozenset(out)
+        return None
+
+    def __or__(self, other: "Formats | set[str] | frozenset[str]") -> frozenset[str]:
+        coerced = self._coerce_other(other)
+        if coerced is None:
+            return NotImplemented
+        return self.value | coerced
+
+    def __ror__(self, other: "Formats | set[str] | frozenset[str]") -> frozenset[str]:
+        coerced = self._coerce_other(other)
+        if coerced is None:
+            return NotImplemented
+        return coerced | self.value
