@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2025-present Marceau <git@marceau-h.fr>
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
-from collections.abc import Generator, Iterable
+import os
+from collections.abc import Generator, Iterable, Iterator
 from pathlib import Path
 
 from .Formats import Formats
@@ -25,6 +26,7 @@ class FileDetect:
             deep: int = -1,
             only_stems: str | Iterable[str] | None = None,
             suffixes: str | Iterable[str] | None = None,
+            follow_symlinks: bool = False,
             **kwargs,
     ):
         if isinstance(deep, bool) or not isinstance(deep, int) or deep < -1:
@@ -97,6 +99,7 @@ class FileDetect:
             tuple(sorted((s for s in normalized_suffixes if s.count(".") > 1), key=len, reverse=True))
             if normalized_suffixes is not None else ()
         )
+        self.follow_symlinks = follow_symlinks
         self.result: set[Path] = set()
 
     def _matches_suffix(self, filename: str) -> bool:
@@ -112,35 +115,77 @@ class FileDetect:
             return True
         return False
 
+    def _scan(
+            self,
+            current: Path,
+            remaining_depth: int,
+            visited: set[tuple[int, int]],
+    ) -> Generator[Path, None, None]:
+        try:
+            with os.scandir(current) as entries:
+                snapshot = list(entries)
+        except OSError:
+            return
+
+        for entry in snapshot:
+            try:
+                is_dir = entry.is_dir(follow_symlinks=self.follow_symlinks)
+            except OSError:
+                continue
+
+            if is_dir:
+                if remaining_depth != 0:
+                    entry_path = Path(entry.path)
+                    if self.follow_symlinks:
+                        try:
+                            st = entry.stat(follow_symlinks=True)
+                        except OSError:
+                            continue
+                        key = (st.st_dev, st.st_ino)
+                        if key in visited:
+                            continue
+                        visited.add(key)
+                    next_depth = -1 if remaining_depth == -1 else remaining_depth - 1
+                    yield from self._scan(entry_path, next_depth, visited)
+                continue
+
+            try:
+                is_file = entry.is_file(follow_symlinks=self.follow_symlinks)
+            except OSError:
+                continue
+            if is_file and self._matches_suffix(entry.name):
+                entry_path = Path(entry.path)
+                if self.only_stems is None or any(entry_path.stem.startswith(stem) for stem in self.only_stems):
+                    yield entry_path
+
     def run(self, path: str | Path, *args, **kwargs) -> set[Path]:
         self.result |= set(self(path))
         return self.result
 
     def __call__(self, path: str | Path, *args, **kwargs) -> Generator[Path, None, None]:
-        if self.deep != -1 and self.deep < 0:
-            self.deep -= 1
-
         if isinstance(path, str):
             path = Path(path)
         elif not isinstance(path, Path):
             raise ValueError(f"Invalid path: {path!r}")
 
-        for file in path.glob("*"):
-            if file.is_dir():
-                if self.deep != 0:
-                    yield from self(file)
-            elif self._matches_suffix(file.name):
-                if self.only_stems is not None:
-                    if any(file.stem.startswith(stem) for stem in self.only_stems):
-                        yield file
-                else:
-                    yield file
+        if not path.is_dir():
+            return
+
+        visited: set[tuple[int, int]] = set()
+        if self.follow_symlinks:
+            try:
+                st = path.stat()
+                visited.add((st.st_dev, st.st_ino))
+            except OSError:
+                return
+
+        yield from self._scan(path, self.deep, visited)
 
     def __len__(self) -> int:
         return len(self.result)
 
-    def __iter__(self):
-        return iter(self.result)
+    def __iter__(self) -> Iterator[Path]:
+        return iter(sorted(self.result))
 
     @classmethod
     def find(
@@ -151,6 +196,7 @@ class FileDetect:
             format: str | Formats | Iterable[str | Formats] | None = None,
             only_stems: str | Iterable[str] | None = None,
             suffixes: str | Iterable[str] | None = None,
+            follow_symlinks: bool = False,
             **kwargs,
     ) -> "FileDetect":
         finder = cls(
@@ -158,6 +204,7 @@ class FileDetect:
             format=format,
             only_stems=only_stems,
             suffixes=suffixes,
+            follow_symlinks=follow_symlinks,
             **kwargs,
         )
         finder.run(path, *args, **kwargs)
