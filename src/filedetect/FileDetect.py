@@ -3,9 +3,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import os
 from collections.abc import Generator, Iterable, Iterator
+from enum import Enum
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .Formats import Formats
+
+
+class StemMode(str, Enum):
+    prefix = "prefix"
+    exact = "exact"
+    glob = "glob"
 
 
 def _normalize_suffix(raw: str) -> str:
@@ -26,12 +34,15 @@ class FileDetect:
             deep: int = -1,
             only_stems: str | Iterable[str] | None = None,
             suffixes: str | Iterable[str] | None = None,
+            stem_mode: StemMode | str = StemMode.prefix,
+            case_sensitive: bool = True,
             follow_symlinks: bool = False,
             **kwargs,
     ):
         if isinstance(deep, bool) or not isinstance(deep, int) or deep < -1:
             raise ValueError(f"Invalid deep threshold: {deep!r}")
 
+        stem_mode = StemMode(stem_mode)
         if format is not None and suffixes is not None:
             raise ValueError("Cannot specify both 'format' and 'suffixes'")
 
@@ -99,6 +110,8 @@ class FileDetect:
             tuple(sorted((s for s in normalized_suffixes if s.count(".") > 1), key=len, reverse=True))
             if normalized_suffixes is not None else ()
         )
+        self.stem_mode = stem_mode
+        self.case_sensitive = case_sensitive
         self.follow_symlinks = follow_symlinks
         self.result: set[Path] = set()
 
@@ -114,6 +127,21 @@ class FileDetect:
         ):
             return True
         return False
+
+    def _match_text(self, candidate: str, pattern: str) -> bool:
+        if not self.case_sensitive:
+            candidate = candidate.lower()
+            pattern = pattern.lower()
+        if self.stem_mode == StemMode.exact:
+            return candidate == pattern
+        if self.stem_mode == StemMode.glob:
+            return fnmatchcase(candidate, pattern)
+        return candidate.startswith(pattern)
+
+    def _matches_stem(self, stem: str) -> bool:
+        if self.only_stems is None:
+            return True
+        return any(self._match_text(stem, pat) for pat in self.only_stems)
 
     def _scan(
             self,
@@ -155,7 +183,7 @@ class FileDetect:
                 continue
             if is_file and self._matches_suffix(entry.name):
                 entry_path = Path(entry.path)
-                if self.only_stems is None or any(entry_path.stem.startswith(stem) for stem in self.only_stems):
+                if self._matches_stem(entry_path.stem):
                     yield entry_path
 
     def run(self, path: str | Path, *args, **kwargs) -> set[Path]:
@@ -196,6 +224,8 @@ class FileDetect:
             format: str | Formats | Iterable[str | Formats] | None = None,
             only_stems: str | Iterable[str] | None = None,
             suffixes: str | Iterable[str] | None = None,
+            stem_mode: StemMode | str = StemMode.prefix,
+            case_sensitive: bool = True,
             follow_symlinks: bool = False,
             **kwargs,
     ) -> "FileDetect":
@@ -204,6 +234,8 @@ class FileDetect:
             format=format,
             only_stems=only_stems,
             suffixes=suffixes,
+            stem_mode=stem_mode,
+            case_sensitive=case_sensitive,
             follow_symlinks=follow_symlinks,
             **kwargs,
         )
