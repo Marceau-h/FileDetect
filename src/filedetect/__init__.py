@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 from .Formats import Formats
-from .FileDetect import FileDetect, StemMode
+from .FileDetect import FileDetect, StemMode, TargetType
 
 __all__ = [
     "Formats",
     "FileDetect",
     "StemMode",
+    "TargetType",
 ]

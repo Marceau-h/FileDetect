@@ -16,6 +16,12 @@ class StemMode(str, Enum):
     glob = "glob"
 
 
+class TargetType(str, Enum):
+    files = "files"
+    dirs = "dirs"
+    both = "both"
+
+
 def _normalize_suffix(raw: str) -> str:
     if not isinstance(raw, str):
         raise TypeError(f"Invalid suffix type: {raw!r}")
@@ -23,6 +29,19 @@ def _normalize_suffix(raw: str) -> str:
     if not s.startswith(".") or len(s) == 1:
         raise ValueError(f"Invalid suffix (must start with '.'): {raw!r}")
     return s
+
+
+def _match_rel_glob(path_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> bool:
+    if not pat_parts:
+        return not path_parts
+    head, tail = pat_parts[0], pat_parts[1:]
+    if head == "**":
+        if _match_rel_glob(path_parts, tail):
+            return True
+        return bool(path_parts) and _match_rel_glob(path_parts[1:], pat_parts)
+    if not path_parts:
+        return False
+    return fnmatchcase(path_parts[0], head) and _match_rel_glob(path_parts[1:], tail)
 
 
 class FileDetect:
@@ -36,6 +55,7 @@ class FileDetect:
             suffixes: str | Iterable[str] | None = None,
             stem_mode: StemMode | str = StemMode.prefix,
             case_sensitive: bool = True,
+            target: TargetType | str = TargetType.files,
             follow_symlinks: bool = False,
             **kwargs,
     ):
@@ -43,6 +63,7 @@ class FileDetect:
             raise ValueError(f"Invalid deep threshold: {deep!r}")
 
         stem_mode = StemMode(stem_mode)
+        target = TargetType(target)
         if format is not None and suffixes is not None:
             raise ValueError("Cannot specify both 'format' and 'suffixes'")
 
@@ -112,6 +133,7 @@ class FileDetect:
         )
         self.stem_mode = stem_mode
         self.case_sensitive = case_sensitive
+        self.target = target
         self.follow_symlinks = follow_symlinks
         self.result: set[Path] = set()
 
@@ -143,10 +165,37 @@ class FileDetect:
             return True
         return any(self._match_text(stem, pat) for pat in self.only_stems)
 
+    def _matches_dir(self, dir_path: Path, root: Path) -> bool:
+        if self.only_stems is None:
+            return True
+        rel_parts: tuple[str, ...] | None = None
+        rel_posix: str | None = None
+        for pat in self.only_stems:
+            clean_pat = pat.rstrip("/") if pat != "/" else pat
+            if "/" in clean_pat:
+                if rel_parts is None:
+                    rel_parts = dir_path.relative_to(root).parts
+                if self.stem_mode == StemMode.glob:
+                    pat_parts = tuple(p for p in clean_pat.split("/") if p and p != ".")
+                    c_parts = rel_parts if self.case_sensitive else tuple(p.lower() for p in rel_parts)
+                    p_parts = pat_parts if self.case_sensitive else tuple(p.lower() for p in pat_parts)
+                    if _match_rel_glob(c_parts, p_parts):
+                        return True
+                else:
+                    if rel_posix is None:
+                        rel_posix = "/".join(rel_parts)
+                    if self._match_text(rel_posix, clean_pat):
+                        return True
+            else:
+                if self._match_text(dir_path.name, clean_pat):
+                    return True
+        return False
+
     def _scan(
             self,
             current: Path,
             remaining_depth: int,
+            root: Path,
             visited: set[tuple[int, int]],
     ) -> Generator[Path, None, None]:
         try:
@@ -162,8 +211,10 @@ class FileDetect:
                 continue
 
             if is_dir:
+                entry_path = Path(entry.path)
+                if self.target in (TargetType.dirs, TargetType.both) and self._matches_dir(entry_path, root):
+                    yield entry_path
                 if remaining_depth != 0:
-                    entry_path = Path(entry.path)
                     if self.follow_symlinks:
                         try:
                             st = entry.stat(follow_symlinks=True)
@@ -174,17 +225,18 @@ class FileDetect:
                             continue
                         visited.add(key)
                     next_depth = -1 if remaining_depth == -1 else remaining_depth - 1
-                    yield from self._scan(entry_path, next_depth, visited)
+                    yield from self._scan(entry_path, next_depth, root, visited)
                 continue
 
-            try:
-                is_file = entry.is_file(follow_symlinks=self.follow_symlinks)
-            except OSError:
-                continue
-            if is_file and self._matches_suffix(entry.name):
-                entry_path = Path(entry.path)
-                if self._matches_stem(entry_path.stem):
-                    yield entry_path
+            if self.target in (TargetType.files, TargetType.both):
+                try:
+                    is_file = entry.is_file(follow_symlinks=self.follow_symlinks)
+                except OSError:
+                    continue
+                if is_file and self._matches_suffix(entry.name):
+                    entry_path = Path(entry.path)
+                    if self._matches_stem(entry_path.stem):
+                        yield entry_path
 
     def run(self, path: str | Path, *args, **kwargs) -> set[Path]:
         self.result |= set(self(path))
@@ -207,7 +259,7 @@ class FileDetect:
             except OSError:
                 return
 
-        yield from self._scan(path, self.deep, visited)
+        yield from self._scan(path, self.deep, path, visited)
 
     def __len__(self) -> int:
         return len(self.result)
@@ -226,6 +278,7 @@ class FileDetect:
             suffixes: str | Iterable[str] | None = None,
             stem_mode: StemMode | str = StemMode.prefix,
             case_sensitive: bool = True,
+            target: TargetType | str = TargetType.files,
             follow_symlinks: bool = False,
             **kwargs,
     ) -> "FileDetect":
@@ -236,6 +289,7 @@ class FileDetect:
             suffixes=suffixes,
             stem_mode=stem_mode,
             case_sensitive=case_sensitive,
+            target=target,
             follow_symlinks=follow_symlinks,
             **kwargs,
         )
