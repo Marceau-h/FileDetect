@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 from argparse import ArgumentParser, Namespace
 
-from .FileDetect import FileDetect
+from .FileDetect import FileDetect, StemMode, TargetType
 
 
 def run(args: Namespace) -> FileDetect:
@@ -13,6 +13,10 @@ def run(args: Namespace) -> FileDetect:
         deep=args.deep,
         only_stems=args.only_stems,
         suffixes=args.suffixes,
+        stem_mode=args.stem_mode,
+        case_sensitive=not args.ignore_case,
+        target=args.target,
+        follow_symlinks=args.follow_symlinks,
     )
 
 
@@ -24,7 +28,7 @@ def parse_args() -> Namespace:
         f"- {fmt.name}: {', '.join(sorted(fmt.value))}" for fmt in Formats
     )
 
-    parser = ArgumentParser(description="Find files in a directory.")
+    parser = ArgumentParser(description="Find files or directories in a directory tree.")
     parser.add_argument(
         "path",
         type=str,
@@ -54,7 +58,32 @@ def parse_args() -> Namespace:
         "--only-stems",
         type=str,
         default=None,
-        help="Comma-separated stem filters.",
+        help="Comma-separated stem/name filters.",
+    )
+    parser.add_argument(
+        "--stem-mode",
+        type=str,
+        choices=[m.value for m in StemMode],
+        default=StemMode.prefix.value,
+        help="Matching mode for --only-stems (default: prefix).",
+    )
+    parser.add_argument(
+        "-i",
+        "--ignore-case",
+        action="store_true",
+        help="Match --only-stems case-insensitively.",
+    )
+    parser.add_argument(
+        "--target",
+        type=str,
+        choices=[t.value for t in TargetType],
+        default=TargetType.files.value,
+        help="Entry types to return (default: files).",
+    )
+    parser.add_argument(
+        "--follow-symlinks",
+        action="store_true",
+        help="Follow symlinked directories during traversal.",
     )
     parser.add_argument(
         "--list-formats",
@@ -90,12 +119,13 @@ def main() -> None:
     files = "\n".join(str(file) for file in finder)
     print(
         f"""\
-Found {len(finder)} files matching the criteria in {args.path}:
+Found {len(finder)} matches in {args.path}:
+Target: {args.target}
 File type: {args.format}
 Suffixes: {sorted(args.suffixes) if args.suffixes else None}
 Deepness: {args.deep}
-Only stems: {sorted(args.only_stems) if args.only_stems else None}
-Files:
+Only stems: {sorted(args.only_stems) if args.only_stems else None} (mode={args.stem_mode}, ignore_case={args.ignore_case})
+Matches:
 {files}"""
     )
 
