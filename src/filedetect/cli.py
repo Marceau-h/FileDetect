@@ -12,15 +12,17 @@ def run(args: Namespace) -> FileDetect:
         format=args.format,
         deep=args.deep,
         only_stems=args.only_stems,
+        suffixes=args.suffixes,
     )
+
 
 def parse_args() -> Namespace:
     from .Formats import Formats
     from .__about__ import __version__
 
-    formats_ = [f"- {format.name}\n\t- {format.value}\n" for format in Formats]
-    formats_ = "\n".join(formats_)
-    formats_ = f"""Available file types: \n{formats_}"""
+    formats_help = "Available file types:\n" + "\n".join(
+        f"- {fmt.name}: {', '.join(sorted(fmt.value))}" for fmt in Formats
+    )
 
     parser = ArgumentParser(description="Find files in a directory.")
     parser.add_argument(
@@ -28,33 +30,36 @@ def parse_args() -> Namespace:
         type=str,
         help="Path to the directory to search in.",
     )
-    parser.add_argument(
+    filter_group = parser.add_mutually_exclusive_group()
+    filter_group.add_argument(
         "--format",
-        type=str,
+        type=str.lower,
         default=None,
         help="Format to search for.",
-        choices=[f.name for f in Formats] + ["all", ""],
+        choices=[f.name for f in Formats],
+    )
+    filter_group.add_argument(
+        "--suffixes",
+        type=str,
+        default=None,
+        help="Comma-separated file suffixes to search for (e.g., .mp4,.jpg).",
     )
     parser.add_argument(
         "--deep",
         type=int,
         default=-1,
-        help="Depth of the search (-1 for infinite depth).",
+        help="Depth of the search (0 for root only, -1 for infinite depth).",
     )
     parser.add_argument(
-        "--only_stems",
+        "--only-stems",
         type=str,
-        help="Only include files with these stems.",
+        default=None,
+        help="Comma-separated stem filters.",
     )
     parser.add_argument(
-        "--suffixes",
-        type=str,
-        help="File suffixes to search for (e.g., .mp4, .jpg) if format is not specified.",
-    )
-    parser.add_argument(
-        "--list_formats",
+        "--list-formats",
         action="version",
-        version=formats_,
+        version=formats_help,
         help="List all available formats and exit.",
     )
     parser.add_argument(
@@ -66,44 +71,34 @@ def parse_args() -> Namespace:
 
     args = parser.parse_args()
 
-    # if args.list_formats:
-    #     from .Formats import Formats
-    #     print("Available file types:")
-    #     for file_type in Formats:
-    #         print(f"- {file_type.name}\n\t- {file_type.value}\n")
-    #
-    #     exit(0)
-
     if args.suffixes:
-        args.suffixes = set(a.strip() for a in args.suffixes.split(",")if a.strip())
+        args.suffixes = {a.strip() for a in args.suffixes.split(",") if a.strip()}
     else:
         args.suffixes = None
 
     if args.only_stems:
-        args.only_stems = set(a.strip() for a in args.only_stems.split(",") if a.strip())
+        args.only_stems = {a.strip() for a in args.only_stems.split(",") if a.strip()}
     else:
         args.only_stems = None
 
-    if args.format:
-        args.format = args.format.lower()
-        if args.format in {"", "all"}:
-            args.format = None
-
     return args
+
 
 def main() -> None:
     args = parse_args()
     finder = run(args)
-    files = "\n".join(str(file) for file in finder) # \n not ok in f-strings prior to 3.12
+    files = "\n".join(str(file) for file in finder)
     print(
-f"""\
+        f"""\
 Found {len(finder)} files matching the criteria in {args.path}:
 File type: {args.format}
+Suffixes: {sorted(args.suffixes) if args.suffixes else None}
 Deepness: {args.deep}
-Only stems: {args.only_stems}
+Only stems: {sorted(args.only_stems) if args.only_stems else None}
 Files:
-{files}\
-"""
+{files}"""
     )
+
+
 if __name__ == "__main__":
     main()
